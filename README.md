@@ -1,5 +1,7 @@
 # EasyBoxPacker
 
+Easyship's own version of [easy-box-packer](https://github.com/alChaCC/easy-box-packer) 0.0.8, packaged as `easyship-box_packer`. The code and the module name, `EasyBoxPacker`, are the same.
+
 Ref from [box_packer](https://github.com/mushishi78/box_packer)
 
 and inspired by [A genetic algorithm for the three-dimensional bin packing problem with heterogeneous bins](https://www.researchgate.net/publication/273121476_A_genetic_algorithm_for_the_three-dimensional_bin_packing_problem_with_heterogeneous_bins) and [A New Heuristic Algorithm for the 3D Bin Packing Problem](https://www.researchgate.net/publication/226249396_A_New_Heuristic_Algorithm_for_the_3D_Bin_Packing_Problem)
@@ -9,7 +11,7 @@ and inspired by [A genetic algorithm for the three-dimensional bin packing probl
 Add to gemfile:
 
 ``` ruby
-gem  'easy-box-packer'
+gem 'easyship-box_packer'
 ```
 
 ## Usage
@@ -17,7 +19,7 @@ gem  'easy-box-packer'
 ### Check all items can be packed in a container
 
 ``` ruby
-require 'easy-box-packer'
+require 'easyship-box_packer'
 
 cont = EasyBoxPacker.pack(
   container: { dimensions: [15, 20, 13], weight_limit: 50 },

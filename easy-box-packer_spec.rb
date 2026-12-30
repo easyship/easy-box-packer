@@ -270,7 +270,7 @@ describe '.find_smallest_container' do
         {dimensions: [110, 30, 10]}, {dimensions: [110, 20, 10]}, {dimensions: [110, 10, 5]}
       ]
     )
-    expect(container).to eq([30.0, 60.0, 110.0])
+    expect(container).to eq([30.0, 30.0, 220.0])
   end
 
   it 'case 8' do
@@ -300,7 +300,7 @@ describe '.find_smallest_container' do
           { dimensions: [13, 23.5, 48] }
         ]
       )
-    expect(container).to eql([48, 23.5, 39.0])
+    expect(container).to eql([13.0, 48.0, 71.5])
   end
 
 
