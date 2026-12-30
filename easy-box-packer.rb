@@ -4,7 +4,7 @@ module EasyBoxPacker
       packings = []
       errors   = []
       # pack from biggest to smallest
-      items.sort_by { |h| h[:dimensions].sort }.reverse.each do |item|
+      items.sort_by { |h| h[:dimensions].sort.reverse }.reverse.each do |item|
         # If the item is just too big for the container lets give up on this
         if item[:weight].to_f > container[:weight_limit].to_f
           errors << "Item: #{item} is too heavy for container"
@@ -19,12 +19,13 @@ module EasyBoxPacker
           # item as well then skip on to the next packing
           next if packing[:weight].to_f + item[:weight].to_f > container[:weight_limit].to_f
 
+          # remove volume size = 0 (not possible to pack)
+          packing[:spaces].reject! { |space| space[:dimensions].inject(:*) == 0 }
           # try minimum space first
           packing[:spaces].sort_by { |h| h[:dimensions].sort }.each do |space|
             # Try placing the item in this space,
             # if it doesn't fit skip on the next space
             next unless placement = place(item, space)
-
             # Add the item to the packing and
             # break up the surrounding spaces
             packing[:placements] += [placement]
@@ -37,7 +38,6 @@ module EasyBoxPacker
           break if item_has_been_packed
         end
         next if item_has_been_packed
-
         # Can't fit in any of the spaces for the current packings
         # so lets try a new space the size of the container
         space = {
@@ -52,7 +52,6 @@ module EasyBoxPacker
           errors << "Item: #{item} cannot be placed in container"
           next
         end
-
         # Otherwise lets put the item in a new packing
         # and break up the remaing free space around it
         packings += [{
@@ -62,7 +61,11 @@ module EasyBoxPacker
         }]
       end
 
-      { packings: packings, errors: errors }
+      if packings.size > 1 && check_container_is_bigger_than_greedy_box(container, items)
+        { packings: generate_packing_for_greedy_box(items), errors: [] }
+      else
+        { packings: packings, errors: errors }
+      end
     end
 
     def find_smallest_container(items:)
@@ -88,12 +91,13 @@ module EasyBoxPacker
         item_index: 1,
         min_vol: min_vol)
 
-      possible_containers.map { |a| a.sort }.sort_by { |a| [a.inject(&:*), a.inject(&:+)] }.each do |c|
+      select_container = possible_containers.map { |a| a.sort }.sort_by { |a| [a.inject(&:*), a.inject(&:+)] }.each do |c|
         packing = pack(
           container: { dimensions: c },
           items: items)
-        return c if packing[:packings].size == 1
+        break c if packing[:packings].size == 1 && packing[:errors].size == 0
       end
+      check_container_is_bigger_than_greedy_box({dimensions: select_container}, items) ? item_greedy_box(items) : select_container
     end
 
     private
@@ -103,7 +107,7 @@ module EasyBoxPacker
       contents.map!(&:to_f)
       mean = contents.reduce(&:+)/n
       sum_sqr = contents.map {|x| x * x}.reduce(&:+)
-      Math.sqrt((sum_sqr - n * mean * mean)/(n-1))
+      Math.sqrt(((sum_sqr - n * mean * mean)/(n-1)).abs)
     end
 
     def find_possible_container(possible_containers:,invalid_containers:,container:, items:, item_index:, min_vol:)
@@ -153,7 +157,7 @@ module EasyBoxPacker
     end
 
     def place(item, space)
-      item_width, item_height, item_length = item[:dimensions].sort.reverse
+      item_length, item_width, item_height = item[:dimensions].sort.reverse
 
       permutations = [
         [item_width, item_height, item_length],
@@ -187,44 +191,269 @@ module EasyBoxPacker
     end
 
     def break_up_space(space, placement)
-      [
-        {
-          dimensions: [
-            space[:dimensions][0],
-            space[:dimensions][1],
-            space[:dimensions][2] - placement[:dimensions][2]
-          ],
-          position: [
-            space[:position][0],
-            space[:position][1],
-            space[:position][2] + placement[:dimensions][2]
-          ]
-        },
-        {
-          dimensions: [
-            space[:dimensions][0],
-            space[:dimensions][1] - placement[:dimensions][1],
-            placement[:dimensions][2]
-          ],
-          position: [
-            space[:position][0],
-            space[:position][1] + placement[:dimensions][1],
-            space[:position][2]
-          ]
-        },
-        {
-          dimensions: [
-            space[:dimensions][0] - placement[:dimensions][0],
-            placement[:dimensions][1],
-            placement[:dimensions][2]
-          ],
-          position: [
-            space[:position][0] + placement[:dimensions][0],
-            space[:position][1],
-            space[:position][2]
-          ]
-        }
+      return_possible_spaces = [
+        # HEIGHT SPACE => WIDTH  => LENGTH
+        [
+          {
+            dimensions: [
+              space[:dimensions][0],
+              space[:dimensions][1],
+              space[:dimensions][2] - placement[:dimensions][2]
+            ],
+            position: [
+              space[:position][0],
+              space[:position][1],
+              space[:position][2] + placement[:dimensions][2]
+            ]
+          },
+          {
+            dimensions: [
+              space[:dimensions][0],
+              space[:dimensions][1] - placement[:dimensions][1],
+              placement[:dimensions][2]
+            ],
+            position: [
+              space[:position][0],
+              space[:position][1] + placement[:dimensions][1],
+              space[:position][2]
+            ]
+          },
+          {
+            dimensions: [
+              space[:dimensions][0] - placement[:dimensions][0],
+              placement[:dimensions][1],
+              placement[:dimensions][2]
+            ],
+            position: [
+              space[:position][0] + placement[:dimensions][0],
+              space[:position][1],
+              space[:position][2]
+            ]
+          }
+        ],
+        # HEIGHT SPACE => LENGTH => WIDTH
+        [
+          {
+            dimensions: [
+              space[:dimensions][0],
+              space[:dimensions][1],
+              space[:dimensions][2] - placement[:dimensions][2]
+            ],
+            position: [
+              space[:position][0],
+              space[:position][1],
+              space[:position][2] + placement[:dimensions][2]
+            ]
+          },
+          {
+            dimensions: [
+              space[:dimensions][0] - placement[:dimensions][0],
+              space[:dimensions][1],
+              placement[:dimensions][2]
+            ],
+            position: [
+              space[:position][0] + placement[:dimensions][0],
+              space[:position][1],
+              space[:position][2]
+            ]
+          },
+          {
+            dimensions: [
+              placement[:dimensions][0],
+              space[:dimensions][1] - placement[:dimensions][1],
+              placement[:dimensions][2]
+            ],
+            position: [
+              space[:position][0],
+              space[:position][1] + placement[:dimensions][1],
+              space[:position][2]
+            ]
+          }
+        ],
+        # LENGTH SPACE => HEIGHT => WIDTH
+        [
+          {
+            dimensions: [
+              space[:dimensions][0] - placement[:dimensions][0],
+              space[:dimensions][1],
+              space[:dimensions][2]
+            ],
+            position: [
+              space[:position][0] + placement[:dimensions][0],
+              space[:position][1],
+              space[:position][2]
+            ]
+          },
+          {
+            dimensions: [
+              placement[:dimensions][0],
+              space[:dimensions][1],
+              space[:dimensions][2] - placement[:dimensions][2]
+            ],
+            position: [
+              space[:position][0],
+              space[:position][1],
+              space[:position][2] + placement[:dimensions][2]
+            ]
+          },
+          {
+            dimensions: [
+              placement[:dimensions][0],
+              space[:dimensions][1] - placement[:dimensions][1],
+              placement[:dimensions][2]
+            ],
+            position: [
+              space[:position][0],
+              space[:position][1] + placement[:dimensions][1],
+              space[:position][2]
+            ]
+          }
+        ],
+        # LENGTH SPACE => WIDTH  => HEIGHT
+        [
+          {
+            dimensions: [
+              space[:dimensions][0] - placement[:dimensions][0],
+              space[:dimensions][1],
+              space[:dimensions][2]
+            ],
+            position: [
+              space[:position][0] + placement[:dimensions][0],
+              space[:position][1],
+              space[:position][2]
+            ]
+          },
+          {
+            dimensions: [
+              placement[:dimensions][0],
+              space[:dimensions][1] - placement[:dimensions][1],
+              space[:dimensions][2]
+            ],
+            position: [
+              space[:position][0],
+              space[:position][1] + placement[:dimensions][1],
+              space[:position][2]
+            ]
+          },
+          {
+            dimensions: [
+              placement[:dimensions][0],
+              placement[:dimensions][1],
+              space[:dimensions][2] - placement[:dimensions][2]
+            ],
+            position: [
+              space[:position][0],
+              space[:position][1],
+              space[:position][2] + placement[:dimensions][2]
+            ]
+          }
+        ],
+        # WIDTH SPACE  => LENGTH => HEIGHT
+        [
+          {
+            dimensions: [
+              space[:dimensions][0],
+              space[:dimensions][1] - placement[:dimensions][1],
+              space[:dimensions][2]
+            ],
+            position: [
+              space[:position][0],
+              space[:position][1] + placement[:dimensions][1],
+              space[:position][2]
+            ]
+          },
+          {
+            dimensions: [
+              space[:dimensions][0] - placement[:dimensions][0],
+              placement[:dimensions][1],
+              space[:dimensions][2]
+            ],
+            position: [
+              space[:position][0] + placement[:dimensions][0],
+              space[:position][1],
+              space[:position][2]
+            ]
+          },
+          {
+            dimensions: [
+              placement[:dimensions][0],
+              placement[:dimensions][1],
+              space[:dimensions][2] - placement[:dimensions][2]
+            ],
+            position: [
+              space[:position][0],
+              space[:position][1],
+              space[:position][2] + placement[:dimensions][2]
+            ]
+          }
+        ],
+        # WIDTH SPACE  => HEIGHT => LENGTH
+        [
+          {
+            dimensions: [
+              space[:dimensions][0],
+              space[:dimensions][1] - placement[:dimensions][1],
+              space[:dimensions][2]
+            ],
+            position: [
+              space[:position][0],
+              space[:position][1] + placement[:dimensions][1],
+              space[:position][2]
+            ]
+          },
+          {
+            dimensions: [
+              space[:dimensions][0],
+              placement[:dimensions][1],
+              space[:dimensions][2] - placement[:dimensions][2]
+            ],
+            position: [
+              space[:position][0],
+              space[:position][1],
+              space[:position][2] + placement[:dimensions][2]
+            ]
+          },
+          {
+            dimensions: [
+              space[:dimensions][0] - placement[:dimensions][0],
+              placement[:dimensions][1],
+              placement[:dimensions][2]
+            ],
+            position: [
+              space[:position][0] + placement[:dimensions][0],
+              space[:position][1],
+              space[:position][2]
+            ]
+          }
+        ]
       ]
+      # PICK biggest
+      return_possible_spaces.sort_by { |a| a.map {|aa| aa[:dimensions].sort}}.last
+    end
+
+    def item_greedy_box(items)
+      array_of_lwh            = items.map { |i| i[:dimensions].sort.reverse }
+      items_max_length        = array_of_lwh.max { |x, y| x[0] <=> y[0] }[0]
+      items_max_width         = array_of_lwh.max { |x, y| x[1] <=> y[1] }[1]
+      items_total_height      = array_of_lwh.inject(0) { |sum, x| sum+=x[2] }.round(1)
+      [items_max_length, items_max_width, items_total_height]
+    end
+
+    def check_container_is_bigger_than_greedy_box(container, items)
+      c = container[:dimensions].sort.reverse
+      greedy_box = item_greedy_box(items)
+      c[0] >= greedy_box[0] && c[1] >= greedy_box[1] && c[2] >= greedy_box[2] && container[:weight_limit].to_f >= items.inject(0) { |sum, i| sum += i[:weight].to_f }
+    end
+
+    def generate_packing_for_greedy_box(items)
+      return_h = {placements: [], weight: 0, spaces: []}
+      height   = 0
+      items.each do |i|
+        return_h[:placements] << { dimensions: i[:dimensions], :position=>[0, 0, height], weight: i[:weight].to_f }
+        return_h[:weight] += i[:weight].to_f
+        height += i[:dimensions].sort.first.to_f
+      end
+      [return_h]
     end
   end
 end
